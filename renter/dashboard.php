@@ -1,0 +1,12 @@
+<?php require_once dirname(__DIR__).'/config/config.php';
+require_once BASE_PATH.'/app/helpers.php';
+$u = require_login('renter');
+$s = db()->prepare('SELECT b.*,p.title,p.address,p.cover_image FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.renter_id=? ORDER BY b.requested_at DESC');
+$s->execute([$u['id']]);
+$bookings = $s->fetchAll();
+$active = count(array_filter($bookings, fn ($b) => in_array($b['status'], ['requested', 'accepted', 'payment_due', 'paid_held'])));
+$held = array_sum(array_map(fn ($b) => $b['status'] === 'paid_held' ? (float) $b['advance_amount'] : 0, $bookings));
+$pageTitle = 'Renter dashboard';
+include BASE_PATH.'/views/partials/header.php';
+include BASE_PATH.'/views/partials/dashboard.php'; ?><h1 style="margin-top:0">Overview</h1><div class="dashboard-grid"><div class="metric">⌂<b><?php echo $active; ?></b><span class="muted">Active Bookings</span></div><div class="metric">✓<b><?php echo e($u['kyc_status'] === 'verified' ? 'Verified' : 'Action needed'); ?></b><span class="muted">KYC Status</span></div><div class="metric">৳<b><?php echo money($held); ?></b><span class="muted">Advance Held Safely</span></div></div><section id="bookings" class="panel"><h2>My booking requests</h2><div class="table-wrap"><table class="table"><thead><tr><th>Property</th><th>Advance</th><th>Status</th><th>Action</th></tr></thead><tbody><?php foreach ($bookings as $b) { ?><tr><td><strong><?php echo e($b['title']); ?></strong><br><span class="muted"><?php echo e($b['address']); ?></span></td><td><?php echo money($b['advance_amount']); ?></td><td><span class="status <?php echo e($b['status']); ?>"><?php echo e(str_replace('_', ' ', $b['status'])); ?></span></td><td><?php if ($b['status'] === 'accepted' || $b['status'] === 'payment_due') { ?><a class="btn btn-primary" href="/payment.php?booking=<?php echo $b['id']; ?>">Pay advance</a><?php } elseif ($b['status'] === 'paid_held') { ?><form method="post" action="/payment.php" style="display:inline"><?php echo csrf_field(); ?><input type="hidden" name="booking" value="<?php echo $b['id']; ?>"><input type="hidden" name="action" value="cancel"><button class="btn btn-light">Cancel & refund</button></form><?php }?></td></tr><?php }if (!$bookings) { ?><tr><td colspan="4" class="muted">No booking requests yet.</td></tr><?php }?></tbody></table></div></section><?php include BASE_PATH.'/views/partials/dashboard-footer.php'; ?>
+
